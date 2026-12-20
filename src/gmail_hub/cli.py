@@ -1,4 +1,4 @@
-"""gmail-hub [setup [--hosted] | add <alias> | list | remove <alias> | serve | keygen]
+"""gmail-hub [setup [--hosted] | add <alias> | list | remove <alias> | serve | pair | keygen]
 No arguments: run the local MCP server (stdio)."""
 from __future__ import annotations
 
@@ -46,6 +46,11 @@ def main() -> None:
             from .hosted import serve
 
             serve()
+        case ["pair"]:
+            from .hosted import open_pairing
+
+            open_pairing()
+            print("Pairing open for 10 minutes: connect your MCP client now.")
         case ["keygen"]:
             print(Fernet.generate_key().decode())
         case _:

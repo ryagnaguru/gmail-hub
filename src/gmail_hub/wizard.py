@@ -159,6 +159,7 @@ def hosted_env(path: Path = Path(".env")) -> None:
     with os.fdopen(fd, "w") as fh:
         fh.write("".join(f"{k}={v}\n" for k, v in values.items()))
     base = values["GMAIL_HUB_BASE_URL"].rstrip("/")
+    print("After starting the server, run 'gmail-hub pair' on it, then add the connector.")
     print(f"Wrote {path}. Redirect URIs for the Google client:\n  {base}/auth/callback\n  {base}/accounts/callback")
 
 

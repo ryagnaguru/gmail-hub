@@ -69,9 +69,17 @@ your own machine behind a tunnel). Run exactly one instance.
 docker compose up -d --build
 ```
 
-Put your HTTPS proxy or tunnel in front of port 8000. In claude.ai, add a custom connector with the
+Put your HTTPS proxy or tunnel in front of port 8000. New clients can only connect during a 10-minute
+pairing window, so open one first (also before reconnecting later):
+
+```bash
+docker compose exec gmail-hub gmail-hub pair
+```
+
+Then in claude.ai, add a custom connector with the
 URL `https://YOUR-HOST/mcp` and sign in with your own Google address (the owner). Then ask the assistant to
-"link my work account"; it returns a one-time link (valid 10 minutes) to authorise that mailbox.
+"link name@gmail.com as work"; it returns a one-time link (valid 10 minutes) that only that address can
+complete.
 
 ## Settings
 
@@ -99,4 +107,6 @@ Read [SECURITY.md](SECURITY.md) before hosting.
 uv run pytest
 ```
 
-MIT licensed.
+Licensed under [Apache 2.0](LICENSE), provided "as is" without warranty. If you change the code, mark the
+files you changed; any warranty or support you offer for your version is your own responsibility.
+Releases up to v0.3.0 were published under the MIT licence.

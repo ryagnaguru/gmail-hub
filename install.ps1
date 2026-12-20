@@ -1,6 +1,6 @@
 # Installs Gmail Hub for the current user (Windows) and starts the setup wizard.
 $ErrorActionPreference = "Stop"
-$source = if ($env:GMAIL_HUB_SOURCE) { $env:GMAIL_HUB_SOURCE } else { "https://github.com/ryagnaguru/gmail-hub/archive/refs/heads/main.tar.gz" }
+$source = if ($env:GMAIL_HUB_SOURCE) { $env:GMAIL_HUB_SOURCE } else { "https://github.com/ryagnaguru/gmail-hub/archive/refs/tags/v0.4.0.tar.gz" }
 
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
   Write-Host "Installing uv (Python package manager)..."

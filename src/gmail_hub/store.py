@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -24,6 +25,10 @@ def client_file() -> Path:
     if override and "${" not in override:  # unset desktop-extension settings arrive as "${...}"
         return Path(override).expanduser()
     return home() / "credentials.json"
+
+
+class LinkRefused(ValueError):
+    """A refusal whose text is safe to show on the web page."""
 
 
 def _fernet() -> Fernet | None:
@@ -47,13 +52,15 @@ def aliases() -> list[str]:
 
 def save(alias: str, email: str, creds: Credentials) -> None:
     path = _path(alias)
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not home().exists():
+        home().mkdir(parents=True, mode=0o700)
+    path.parent.mkdir(exist_ok=True, mode=0o700)
     data = json.dumps({"email": email, "creds": json.loads(creds.to_json())}).encode()
     f = _fernet()
     if f:
         data = f.encrypt(data)
-    tmp = path.with_suffix(".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, suffix=".tmp")  # new 0600 file, unguessable name
+    tmp = Path(tmp_name)
     with os.fdopen(fd, "wb") as fh:
         fh.write(data)
     tmp.replace(path)
@@ -102,10 +109,12 @@ def service(alias: str):
     return client(credentials(alias))
 
 
-def add(alias: str, creds: Credentials) -> str:
+def add(alias: str, creds: Credentials, expect: str = "") -> str:
     """Store a freshly authorised account; refuse to repoint an alias at another mailbox."""
     email = client(creds).users().getProfile(userId="me").execute()["emailAddress"]
+    if expect and email.lower() != expect.strip().lower():
+        raise LinkRefused("you signed in with a different address than the one this link was made for")
     if _path(alias).exists() and load(alias)["email"].lower() != email.lower():
-        raise ValueError(f"alias '{alias}' already belongs to another address; remove it first")
+        raise LinkRefused(f"alias '{alias}' already belongs to another address; remove it first")
     save(alias, email, creds)
     return email

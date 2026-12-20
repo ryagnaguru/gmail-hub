@@ -12,11 +12,11 @@ jobs:
       matrix:
         python: ["3.11", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
         with:
           python-version: ${{ matrix.python }}
-      - run: uv run pytest -q
+      - run: uv run pytest -q -p no:logging
   installer:
     strategy:
       fail-fast: false
@@ -27,7 +27,7 @@ jobs:
       GMAIL_HUB_NO_SETUP: "1"
       GMAIL_HUB_SOURCE: "."
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - if: runner.os != 'Windows'
         run: sh install.sh && "$HOME/.local/bin/gmail-hub" list
       - if: runner.os == 'Windows'
@@ -36,7 +36,7 @@ jobs:
   packages:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
       - run: uv run python scripts/build_mcpb.py
       - run: docker build -t gmail-hub .

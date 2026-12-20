@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import re
+from email.utils import getaddresses
 from pathlib import Path
 
 from fastmcp import FastMCP
@@ -22,13 +24,31 @@ def send_allowed() -> bool:
     return os.environ.get("GMAIL_HUB_ALLOW_SEND", "").lower() in ("1", "true", "yes")
 
 
-def _unused_path(folder: Path, name: str) -> Path:
-    name = Path(name).name.lstrip(".") or "attachment"
+RESERVED = re.compile(r"(?i)^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$")
+
+
+def _write_new(folder: Path, name: str, data: bytes) -> Path:
+    """Create a new private file inside folder; never follow a link or overwrite."""
+    name = re.sub(r'[\x00-\x1f<>:"|?*]', "_", Path(name).name).lstrip(".")[-120:]
+    name = name.lstrip(".").rstrip(". ") or "attachment"  # Windows drops trailing dots and spaces
+    if RESERVED.match(name.split(".")[0].rstrip()):
+        name = "_" + name
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     path, n = folder / name, 1
-    while path.exists():
-        path = folder / f"{Path(name).stem}-{n}{Path(name).suffix}"
-        n += 1
+    while True:
+        try:
+            fd = os.open(path, flags, 0o600)
+            break
+        except FileExistsError:
+            path = folder / f"{Path(name).stem}-{n}{Path(name).suffix}"
+            n += 1
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
     return path
+
+
+def _unfold(value: str) -> str:
+    return re.sub(r"[\r\n]+[ \t]*", " ", value)
 
 
 def build_server(*, hosted: bool = False, auth=None) -> FastMCP:
@@ -86,6 +106,8 @@ def build_server(*, hosted: bool = False, auth=None) -> FastMCP:
     def modify_labels(account: str, message_id: str, add: list[str] | None = None,
                       remove: list[str] | None = None) -> dict:
         """Add or remove label ids. Archive = remove ['INBOX']; mark read = remove ['UNREAD']."""
+        if {"TRASH", "SPAM"} & {x.upper() for x in add or []}:
+            raise ValueError("use trash_message to delete; marking spam is not supported")
         r = store.service(account).users().messages().modify(
             userId="me", id=message_id, body={"addLabelIds": add or [], "removeLabelIds": remove or []}).execute()
         return {"account": account, "id": r["id"], "labels": r.get("labelIds", [])}
@@ -115,15 +137,24 @@ def build_server(*, hosted: bool = False, auth=None) -> FastMCP:
             metadataHeaders=["From", "To", "Cc", "Reply-To", "Subject", "Message-ID", "References"]).execute()
         h = mail.headers(orig)
         to, cc = mail.reply_recipients(h, store.load(account)["email"], reply_all)
-        subject = h.get("subject", "")
+        if send:  # only ever send to addresses that parse cleanly and match the visible sender
+            sender = [a for _, a in getaddresses([h.get("from", "")])]
+            answers = [a for _, a in getaddresses([h.get("reply-to") or h.get("from", "")])]
+            if not all(sender + answers) or not sender or \
+                    sorted(map(str.lower, sender)) != sorted(map(str.lower, answers)):
+                raise ValueError("this message's sender or reply address is unclear or differs; "
+                                 "save a draft (send=False) and let the user check the recipient")
+            to = ", ".join(answers)
+        subject = _unfold(h.get("subject", ""))
         if not subject.lower().startswith("re:"):
             subject = "Re: " + subject
-        mid = h.get("message-id", "")
-        extra = {"In-Reply-To": mid, "References": f"{h.get('references', '')} {mid}".strip()} if mid else {}
+        mid = _unfold(h.get("message-id", ""))
+        refs = _unfold(h.get("references", ""))
+        extra = {"In-Reply-To": mid, "References": f"{refs} {mid}".strip()} if mid else {}
         payload = {**mail.compose(to, subject, body, cc, extra=extra), "threadId": orig["threadId"]}
         if send:
             r = users.messages().send(userId="me", body=payload).execute()
-            return {"account": account, "sent": True, "id": r["id"], "threadId": r["threadId"]}
+            return {"account": account, "sent": True, "id": r["id"], "threadId": r["threadId"], "to": to, "cc": cc}
         r = users.drafts().create(userId="me", body={"message": payload}).execute()
         return {"account": account, "sent": False, "draftId": r["id"], "to": to, "cc": cc, "subject": subject}
 
@@ -155,8 +186,7 @@ def build_server(*, hosted: bool = False, auth=None) -> FastMCP:
                 userId="me", messageId=message_id, id=attachment_id).execute()
             folder = Path(os.environ.get("GMAIL_HUB_DOWNLOADS", "~/Downloads/gmail-hub")).expanduser()
             folder.mkdir(parents=True, exist_ok=True)
-            path = _unused_path(folder, filename)
-            path.write_bytes(mail.b64decode(a["data"]))
+            path = _write_new(folder, filename, mail.b64decode(a["data"]))
             return {"saved": str(path), "bytes": path.stat().st_size}
 
     return mcp

@@ -17,7 +17,7 @@ manifest = {
     "author": {"name": "gmail-hub contributors"},
     "repository": {"type": "git", "url": REPO},
     "documentation": f"{REPO}#readme",
-    "license": "MIT",
+    "license": "Apache-2.0",
     "server": {
         "type": "uv",
         "entry_point": "src/gmail_hub/__main__.py",
@@ -47,7 +47,7 @@ manifest = {
     "compatibility": {"platforms": ["darwin", "win32", "linux"], "runtimes": {"python": ">=3.11"}},
 }
 
-files = [ROOT / n for n in ("pyproject.toml", "uv.lock", "README.md", "LICENSE")]
+files = [ROOT / n for n in ("pyproject.toml", "uv.lock", "README.md", "LICENSE", "NOTICE")]
 files += sorted((ROOT / "src").rglob("*.py"))
 out = ROOT / "dist" / f"gmail-hub-{project['version']}.mcpb"
 out.parent.mkdir(exist_ok=True)

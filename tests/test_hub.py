@@ -104,10 +104,7 @@ def test_hosted_owner_only():
     ok = rpc(hosted_app(), "tools/list", token="good").json()
     assert "link_account" in json.dumps(ok)
     for token in ("other", "unverified"):
-        body = rpc(hosted_app(), "tools/list", token=token).json()
-        assert "error" in body and "search_mail" not in json.dumps(body)
-        call = rpc(hosted_app(), "tools/call", {"name": "list_accounts", "arguments": {}}, token=token).json()
-        assert "belongs to someone else" in json.dumps(call)
+        assert rpc(hosted_app(), "tools/list", token=token).status_code == 401
 
 
 def test_link_callback_rejects_unknown_state():
@@ -124,9 +121,9 @@ def test_link_flow_is_single_use(monkeypatch):
     monkeypatch.setattr(hosted.Flow, "fetch_token", lambda self, **kw: None)
     monkeypatch.setattr(hosted.Flow, "credentials", property(lambda self: None))
     added = []
-    monkeypatch.setattr(store, "add", lambda alias, creds: added.append(alias) or "w@example.com")
+    monkeypatch.setattr(store, "add", lambda alias, creds, expect="": added.append(alias) or "w@example.com")
 
-    result = rpc(app, "tools/call", {"name": "link_account", "arguments": {"alias": "work"}}, token="good").json()
+    result = rpc(app, "tools/call", {"name": "link_account", "arguments": {"alias": "work", "email": "w@example.com"}}, token="good").json()
     url = result["result"]["structuredContent"]["url"]
     query = parse_qs(urlparse(url).query)
     assert query["redirect_uri"] == ["https://hub.test/accounts/callback"]
@@ -195,3 +192,43 @@ def test_serve_takes_exactly_one_owner(monkeypatch):
         monkeypatch.setenv(name, value)
     with pytest.raises(SystemExit, match="exactly one"):
         hosted.serve()
+
+
+@pytest.mark.parametrize("headers", [
+    {"From": "Boss <boss@corp.com> <x@y", "Reply-To": "attacker@evil.com <z@w"},
+    {"From": "boss@corp.com", "Reply-To": "attacker@evil.com"},
+    {"From": "Boss <boss@corp.com> <x@y"},
+])
+def test_reply_will_not_send_to_an_unclear_address(monkeypatch, headers):
+    monkeypatch.setenv("GMAIL_HUB_ALLOW_SEND", "1")
+    store.save("work", "me@example.com", Credentials(token="t"))
+    sent = []
+
+    class Fake:
+        def __getattr__(self, name):
+            return lambda **kw: self
+
+        def send(self, **kw):
+            sent.append(kw)
+            return self
+
+        def execute(self):
+            return {"threadId": "t1", "payload": {"headers": [{"name": k, "value": v} for k, v in headers.items()]}}
+
+    monkeypatch.setattr(store, "service", lambda alias: Fake())
+
+    async def go():
+        async with Client(build_server()) as c:
+            await c.call_tool("reply", {"account": "work", "message_id": "m", "body": "b", "send": True})
+    with pytest.raises(Exception, match="unclear or differs"):
+        asyncio.run(go())
+    assert not sent
+
+
+def test_pairing_files_are_private(isolated, monkeypatch):
+    monkeypatch.setenv("GMAIL_HUB_DIR", str(isolated / "fresh"))
+    hosted.open_pairing()
+    assert hosted.pairing_open()
+    if sys.platform != "win32":
+        assert (isolated / "fresh").stat().st_mode & 0o777 == 0o700
+        assert (isolated / "fresh" / "pair-until").stat().st_mode & 0o777 == 0o600

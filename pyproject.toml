@@ -4,10 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gmail-hub"
-version = "0.3.0"
+version = "0.4.0"
 description = "Self-hosted MCP server for multiple Gmail accounts, local or remote"
 readme = "README.md"
-license = "MIT"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
 dependencies = [
   "fastmcp>=4.2,<5",
