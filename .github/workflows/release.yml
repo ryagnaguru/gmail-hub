@@ -2,12 +2,15 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:  # rebuilds only the Docker image
 permissions:
-  contents: write
-  packages: write
+  contents: read
 jobs:
   release:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -16,8 +19,21 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" dist/*.mcpb dist/*.whl --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
       - run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          docker build -t "$image:$GITHUB_REF_NAME" -t "$image:latest" .
-          docker push --all-tags "$image"
+          version="v$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)"
+          docker build -t "$image:$version" -t "$image:latest" .
+          docker push "$image:$version"
+          docker push "$image:latest"
