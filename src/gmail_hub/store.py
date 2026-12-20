@@ -20,6 +20,9 @@ def home() -> Path:
 
 
 def client_file() -> Path:
+    override = os.environ.get("GMAIL_HUB_CREDENTIALS", "")
+    if override and "${" not in override:  # unset desktop-extension settings arrive as "${...}"
+        return Path(override).expanduser()
     return home() / "credentials.json"
 
 

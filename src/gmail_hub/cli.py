@@ -1,4 +1,5 @@
-"""gmail-hub [add <alias> | list | remove <alias> | serve | keygen]; no arguments = local MCP (stdio)."""
+"""gmail-hub [setup [--hosted] | add <alias> | list | remove <alias> | serve | keygen]
+No arguments: run the local MCP server (stdio)."""
 from __future__ import annotations
 
 import sys
@@ -26,6 +27,10 @@ def main() -> None:
             from .server import build_server
 
             build_server().run(show_banner=False)
+        case ["setup"] | ["setup", "--hosted"]:
+            from .wizard import run
+
+            run(hosted="--hosted" in args)
         case ["add", alias]:
             add(alias)
         case ["list"]:

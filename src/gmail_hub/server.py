@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastmcp import FastMCP
 
-from . import mail, store
+from . import linking, mail, store
 
 READ = {"readOnlyHint": True}
 WRITE = {"readOnlyHint": False, "destructiveHint": False}
@@ -43,6 +43,7 @@ def build_server(*, hosted: bool = False, auth=None) -> FastMCP:
                 out.append({"account": alias, "email": store.load(alias)["email"]})
             except Exception as e:
                 out.append({"account": alias, "error": str(e)})
+        out += [{"account": a, "status": s} for a, s in linking.status.items()]
         return out
 
     @mcp.tool(annotations=READ)
@@ -134,7 +135,19 @@ def build_server(*, hosted: bool = False, auth=None) -> FastMCP:
                 userId="me", body=mail.compose(to, subject, body, cc, bcc)).execute()
             return {"account": account, "id": r["id"], "threadId": r["threadId"]}
 
-    if not hosted:  # writes to local disk, meaningless on a remote server
+    @mcp.tool(annotations=DANGER)
+    def unlink_account(alias: str) -> dict:
+        """Delete the stored token for an account."""
+        return {"account": alias, "removed": store.remove(alias),
+                "note": "also revoke access at https://myaccount.google.com/permissions"}
+
+    if not hosted:  # these use this computer's browser and disk
+        @mcp.tool(annotations=WRITE)
+        def link_account(alias: str) -> dict:
+            """Link a Gmail account under this alias. Opens the browser; give the URL to the user too,
+            then check list_accounts once they have signed in."""
+            return {"url": linking.start(alias), "next": "sign in, then call list_accounts"}
+
         @mcp.tool(annotations=WRITE)
         def download_attachment(account: str, message_id: str, attachment_id: str, filename: str) -> dict:
             """Save an attachment into the download folder (never overwrites)."""

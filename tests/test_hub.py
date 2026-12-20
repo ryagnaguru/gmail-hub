@@ -1,6 +1,8 @@
 import asyncio
 import base64
 import json
+import sys
+import time
 from urllib.parse import parse_qs, urlparse
 
 import httpx2
@@ -10,7 +12,7 @@ from fastmcp import Client
 from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
 from google.oauth2.credentials import Credentials
 
-from gmail_hub import hosted, mail, store
+from gmail_hub import hosted, linking, mail, store, wizard
 from gmail_hub.server import build_server
 
 
@@ -51,7 +53,8 @@ def test_tokens_encrypted_and_private(isolated, monkeypatch):
     store.save("work", "me@example.com", Credentials(token="t", refresh_token="secret-refresh"))
     path = isolated / "tokens" / "work.token"
     assert b"secret-refresh" not in path.read_bytes()
-    assert path.stat().st_mode & 0o777 == 0o600
+    if sys.platform != "win32":
+        assert path.stat().st_mode & 0o777 == 0o600
     assert store.load("work")["email"] == "me@example.com"
     monkeypatch.setenv("GMAIL_HUB_KEY", Fernet.generate_key().decode())
     with pytest.raises(ValueError):
@@ -135,3 +138,51 @@ def test_link_flow_is_single_use(monkeypatch):
             return (await c.get(path)).status_code, (await c.get(path)).status_code
     assert asyncio.run(go()) == (200, 400)
     assert added == ["work"]
+
+
+CLIENT = {"installed": {"client_id": "id.apps.googleusercontent.com", "client_secret": "s",
+                        "auth_uri": "https://accounts.google.com/o/oauth2/v2/auth",
+                        "token_uri": "https://oauth2.googleapis.com/token", "redirect_uris": ["http://localhost"]}}
+
+
+def test_wizard_finds_only_desktop_clients(tmp_path):
+    (tmp_path / "client_secret_web.json").write_text(json.dumps({"web": {}}))
+    assert wizard.newest_download(0, tmp_path) is None
+    good = tmp_path / "client_secret_desktop.json"
+    good.write_text(json.dumps(CLIENT))
+    assert wizard.newest_download(0, tmp_path) == good
+    wizard.install_client(good)
+    assert wizard.client_kind(store.client_file()) == "installed"
+    with pytest.raises(ValueError):
+        wizard.install_client(tmp_path / "client_secret_web.json")
+
+
+def test_register_desktop_keeps_other_servers_and_refuses_bad_json(tmp_path):
+    path = tmp_path / "claude_desktop_config.json"
+    path.write_text(json.dumps({"preferences": {"a": 1}, "mcpServers": {"other": {"command": "x"}}}))
+    wizard.register_desktop(path, ["/bin/gmail-hub"])
+    config = json.loads(path.read_text())
+    assert config["preferences"] == {"a": 1} and set(config["mcpServers"]) == {"other", "gmail-hub"}
+    path.write_text("{broken")
+    with pytest.raises(ValueError):
+        wizard.register_desktop(path, ["/bin/gmail-hub"])
+    assert path.read_text() == "{broken"
+
+
+def test_link_from_chat(isolated, monkeypatch):
+    (isolated / "credentials.json").write_text(json.dumps(CLIENT))
+    monkeypatch.setattr(linking.InstalledAppFlow, "fetch_token", lambda self, **kw: None)
+    monkeypatch.setattr(linking.InstalledAppFlow, "credentials", property(lambda self: None))
+    added = []
+    monkeypatch.setattr(store, "add", lambda alias, creds: added.append(alias))
+    query = parse_qs(urlparse(linking.start("work", open_browser=False)).query)
+    redirect = query["redirect_uri"][0]
+    assert redirect.startswith("http://127.0.0.1:") and query["code_challenge_method"] == ["S256"]
+    httpx2.get(f"{redirect}?state=forged&code=x", trust_env=False)
+    assert linking.status["work"] == "waiting for sign-in"
+    httpx2.get(f"{redirect}?state={query['state'][0]}&code=x", trust_env=False)
+    for _ in range(50):
+        if "work" not in linking.status:
+            break
+        time.sleep(0.1)
+    assert added == ["work"] and "work" not in linking.status

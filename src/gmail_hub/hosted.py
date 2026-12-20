@@ -73,12 +73,6 @@ def build_hosted(*, base_url: str, allowed: list[str], client_id: str, client_se
         pending[state] = (alias, flow.code_verifier, now + LINK_TTL)
         return {"url": url, "expires_in_minutes": LINK_TTL // 60}
 
-    @mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
-    def unlink_account(alias: str) -> dict:
-        """Delete the stored token for an account."""
-        return {"account": alias, "removed": store.remove(alias),
-                "note": "also revoke access at https://myaccount.google.com/permissions"}
-
     def page(text: str, status: int = 200) -> HTMLResponse:
         return HTMLResponse(f"<!doctype html><meta charset=utf-8><title>Gmail Hub</title><p>{html.escape(text)}</p>",
                             status_code=status, headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})

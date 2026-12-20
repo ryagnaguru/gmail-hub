@@ -9,6 +9,30 @@ accounts at once**. Search them all in one call, read threads, label, trash, dra
 This is not a shared service. You run your own copy with your own Google OAuth client, so your mail
 passes through no one else's server. Not affiliated with Google or Anthropic.
 
+## Install
+
+**macOS / Linux**
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/ryagnaguru/gmail-hub/main/install.sh | sh
+```
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/ryagnaguru/gmail-hub/main/install.ps1 | iex
+```
+
+The installer sets up everything on your computer, then a wizard opens the right Google pages, picks up
+the downloaded client file, signs in your accounts and adds Gmail Hub to Claude Desktop and Claude Code.
+
+**Claude Desktop, no terminal:** download the `.mcpb` file from
+[Releases](https://github.com/ryagnaguru/gmail-hub/releases), double-click it, choose your Google client
+file, then ask the assistant to "link my work account".
+
+Two steps cannot be automated, because Google requires you to do them yourself: creating your OAuth
+client (once) and approving each mailbox.
+
 ## Google Cloud setup (both modes)
 
 1. Create a project at https://console.cloud.google.com and enable the **Gmail API**.
@@ -25,17 +49,12 @@ assessment. That is why this project is self-hosted.
 
 ## Local mode
 
-Needs [uv](https://docs.astral.sh/uv/).
+The installer above does this for you. To do it from a clone instead (needs
+[uv](https://docs.astral.sh/uv/)):
 
 ```bash
 git clone https://github.com/ryagnaguru/gmail-hub.git && cd gmail-hub
-uv run gmail-hub add personal
-```
-
-Repeat with another alias (`work`, `side`, ...), then register it:
-
-```bash
-claude mcp add gmail-hub --scope user -- uv run --directory "$PWD" gmail-hub
+uv run gmail-hub setup
 ```
 
 ## Hosted mode
@@ -43,11 +62,8 @@ claude mcp add gmail-hub --scope user -- uv run --directory "$PWD" gmail-hub
 You need a host with HTTPS and a **persistent disk** (a small VM, a container host with a volume, or
 your own machine behind a tunnel). Run exactly one instance.
 
-```bash
-cp .env.example .env
-```
-
-Fill in `.env` (`uv run gmail-hub keygen` makes the key), then:
+`uv run gmail-hub setup --hosted` asks four questions and writes `.env` with a fresh key (or copy
+`.env.example` by hand). Then:
 
 ```bash
 docker compose up -d --build
@@ -73,7 +89,7 @@ URL `https://YOUR-HOST/mcp` and sign in with an allowed Google address. Then ask
 
 `list_accounts`, `search_mail`, `get_message`, `get_thread`, `list_labels`, `modify_labels`,
 `trash_message`, `create_draft`, `reply`, `send_message` (if sending is enabled),
-`download_attachment` (local), `link_account` and `unlink_account` (hosted).
+`download_attachment` (local), `link_account`, `unlink_account`.
 
 Read [SECURITY.md](SECURITY.md) before hosting.
 
