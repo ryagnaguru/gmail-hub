@@ -1,0 +1,7 @@
+.git
+.venv
+.env
+data
+*.token
+credentials.json
+client_secret*.json
