@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gmail-hub"
-version = "0.2.0"
+version = "0.3.0"
 description = "Self-hosted MCP server for multiple Gmail accounts, local or remote"
 readme = "README.md"
 license = "MIT"

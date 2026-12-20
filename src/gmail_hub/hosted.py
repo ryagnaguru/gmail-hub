@@ -1,4 +1,4 @@
-"""Hosted mode: Streamable HTTP, Google sign-in, e-mail allowlist, browser account linking."""
+"""Hosted mode: Streamable HTTP, one owner, who signs in with Google, and browser account linking."""
 from __future__ import annotations
 
 import html
@@ -32,25 +32,25 @@ def _csv(value: str) -> list[str]:
     return [x.strip() for x in value.split(",") if x.strip()]
 
 
-class Allowlist(Middleware):
-    """Every MCP request must come from a verified, allow-listed Google address."""
+class OwnerOnly(Middleware):
+    """This server belongs to one person: every request must come from their verified Google address."""
 
-    def __init__(self, emails: list[str]):
-        self.emails = {e.lower() for e in emails}
+    def __init__(self, owner: str):
+        self.owner = owner.strip().lower()
 
     async def on_request(self, context, call_next):
         token = get_access_token()
         claims = token.claims if token else {}
         verified = str(claims.get("email_verified")).lower() == "true"
-        if not verified or str(claims.get("email", "")).lower() not in self.emails:
-            raise AuthorizationError("this Google account is not allowed to use this server")
+        if not verified or str(claims.get("email", "")).lower() != self.owner:
+            raise AuthorizationError("this server belongs to someone else")
         return await call_next(context)
 
 
-def build_hosted(*, base_url: str, allowed: list[str], client_id: str, client_secret: str, auth):
+def build_hosted(*, base_url: str, owner: str, client_id: str, client_secret: str, auth):
     base_url = base_url.rstrip("/")
     mcp = build_server(hosted=True, auth=auth)
-    mcp.add_middleware(Allowlist(allowed))
+    mcp.add_middleware(OwnerOnly(owner))
     pending: dict[str, tuple[str, str, float]] = {}  # state -> (alias, pkce verifier, expiry)
 
     def make_flow(**kwargs) -> Flow:
@@ -103,7 +103,7 @@ def build_hosted(*, base_url: str, allowed: list[str], client_id: str, client_se
 
 
 def serve() -> None:
-    required = ["GMAIL_HUB_BASE_URL", "GMAIL_HUB_ALLOWED_EMAILS", "GOOGLE_CLIENT_ID",
+    required = ["GMAIL_HUB_BASE_URL", "GMAIL_HUB_OWNER_EMAIL", "GOOGLE_CLIENT_ID",
                 "GOOGLE_CLIENT_SECRET", "GMAIL_HUB_KEY"]
     missing = [k for k in required if not os.environ.get(k)]
     if missing:
@@ -112,6 +112,8 @@ def serve() -> None:
     url = urlparse(base_url)
     if url.scheme != "https" and url.hostname not in ("localhost", "127.0.0.1"):
         sys.exit("GMAIL_HUB_BASE_URL must be https")
+    if len(os.environ["GMAIL_HUB_OWNER_EMAIL"].replace(",", " ").split()) != 1:
+        sys.exit("GMAIL_HUB_OWNER_EMAIL takes exactly one address: each person runs their own copy")
     Fernet(os.environ["GMAIL_HUB_KEY"].encode())  # fail fast on a malformed key
 
     from fastmcp.server.auth.providers.google import GoogleProvider
@@ -123,7 +125,7 @@ def serve() -> None:
         required_scopes=["openid", "https://www.googleapis.com/auth/userinfo.email"],
         allowed_client_redirect_uris=_csv(os.environ.get("GMAIL_HUB_CLIENT_REDIRECTS", "")) or DEFAULT_REDIRECTS,
     )
-    mcp = build_hosted(base_url=base_url, allowed=_csv(os.environ["GMAIL_HUB_ALLOWED_EMAILS"]),
+    mcp = build_hosted(base_url=base_url, owner=os.environ["GMAIL_HUB_OWNER_EMAIL"],
                        client_id=client_id, client_secret=client_secret, auth=auth)
     mcp.run(transport="http", host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8000")),
             allowed_hosts=[url.netloc, "localhost:*", "127.0.0.1:*"],

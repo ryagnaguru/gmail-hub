@@ -79,7 +79,7 @@ def hosted_app():
         "other": {"client_id": "b", "scopes": [], "email": "evil@example.com", "email_verified": "true"},
         "unverified": {"client_id": "c", "scopes": [], "email": "me@example.com", "email_verified": "false"},
     }
-    return hosted.build_hosted(base_url="https://hub.test", allowed=["Me@example.com"], client_id="id",
+    return hosted.build_hosted(base_url="https://hub.test", owner="Me@example.com", client_id="id",
                                client_secret="sec", auth=StaticTokenVerifier(tokens=tokens)).http_app(
         stateless_http=True, json_response=True, allowed_hosts=["hub.test"])
 
@@ -100,14 +100,14 @@ def test_hosted_requires_token():
     assert rpc(hosted_app(), "tools/list").status_code == 401
 
 
-def test_hosted_allowlist():
+def test_hosted_owner_only():
     ok = rpc(hosted_app(), "tools/list", token="good").json()
     assert "link_account" in json.dumps(ok)
     for token in ("other", "unverified"):
         body = rpc(hosted_app(), "tools/list", token=token).json()
         assert "error" in body and "search_mail" not in json.dumps(body)
         call = rpc(hosted_app(), "tools/call", {"name": "list_accounts", "arguments": {}}, token=token).json()
-        assert "not allowed" in json.dumps(call)
+        assert "belongs to someone else" in json.dumps(call)
 
 
 def test_link_callback_rejects_unknown_state():
@@ -186,3 +186,12 @@ def test_link_from_chat(isolated, monkeypatch):
             break
         time.sleep(0.1)
     assert added == ["work"] and "work" not in linking.status
+
+
+def test_serve_takes_exactly_one_owner(monkeypatch):
+    for name, value in {"GMAIL_HUB_BASE_URL": "https://hub.test", "GOOGLE_CLIENT_ID": "id",
+                        "GOOGLE_CLIENT_SECRET": "s", "GMAIL_HUB_KEY": Fernet.generate_key().decode(),
+                        "GMAIL_HUB_OWNER_EMAIL": "me@example.com,friend@example.com"}.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(SystemExit, match="exactly one"):
+        hosted.serve()

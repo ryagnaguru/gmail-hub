@@ -150,7 +150,7 @@ def hosted_env(path: Path = Path(".env")) -> None:
         sys.exit(f"{path} already exists; not overwriting it")
     values = {
         "GMAIL_HUB_BASE_URL": ask("Public https URL of your server"),
-        "GMAIL_HUB_ALLOWED_EMAILS": ask("Google addresses allowed to sign in (comma-separated)"),
+        "GMAIL_HUB_OWNER_EMAIL": ask("Your Google address (the only one that can sign in)"),
         "GOOGLE_CLIENT_ID": ask("OAuth 'Web application' client ID"),
         "GOOGLE_CLIENT_SECRET": getpass.getpass("Client secret (hidden): ").strip(),
         "GMAIL_HUB_KEY": Fernet.generate_key().decode(),

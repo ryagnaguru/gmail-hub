@@ -6,7 +6,7 @@ accounts at once**. Search them all in one call, read threads, label, trash, dra
 - **Local mode** (stdio): for desktop MCP clients on one computer.
 - **Hosted mode** (HTTPS): a remote connector for claude.ai web, desktop and mobile.
 
-This is not a shared service. You run your own copy with your own Google OAuth client, so your mail
+Each copy is for **one person**. You run your own with your own Google OAuth client, so your mail
 passes through no one else's server. Not affiliated with Google or Anthropic.
 
 ## Install
@@ -70,7 +70,7 @@ docker compose up -d --build
 ```
 
 Put your HTTPS proxy or tunnel in front of port 8000. In claude.ai, add a custom connector with the
-URL `https://YOUR-HOST/mcp` and sign in with an allowed Google address. Then ask the assistant to
+URL `https://YOUR-HOST/mcp` and sign in with your own Google address (the owner). Then ask the assistant to
 "link my work account"; it returns a one-time link (valid 10 minutes) to authorise that mailbox.
 
 ## Settings
@@ -82,7 +82,7 @@ URL `https://YOUR-HOST/mcp` and sign in with an allowed Google address. Then ask
 | `GMAIL_HUB_DIR` | Data folder (default `~/.gmail-hub`). |
 | `GMAIL_HUB_DOWNLOADS` | Attachment folder, local mode (default `~/Downloads/gmail-hub`). |
 | `GMAIL_HUB_BASE_URL` | Public HTTPS URL, hosted. |
-| `GMAIL_HUB_ALLOWED_EMAILS` | Comma-separated Google addresses allowed to sign in, hosted. |
+| `GMAIL_HUB_OWNER_EMAIL` | The one Google address that can sign in, hosted. |
 | `GMAIL_HUB_CLIENT_REDIRECTS` | Override allowed MCP client redirect URIs (default: Claude and localhost). |
 
 ## Tools
